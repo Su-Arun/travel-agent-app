@@ -1,0 +1,48 @@
+name: Deploy to dev
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: deploy-dev
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+  deploy:
+    needs: test
+    # Skipped until the AWS role is configured (see README).
+    if: vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    environment: development
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-2
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push images
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          for pair in app:. inventory:mcp/inventory places:mcp/places; do
+            name=${pair%%:*}
+            image="$REGISTRY/errand-$name:$GITHUB_SHA"
+            docker build -t "$image" "${pair#*:}"
+            docker push "$image"
+            sed -i "s#IMAGE_${name^^}\$#$image#" deploy/k8s/*.yaml
+          done
+      - name: Deploy
+        run: |
+          aws eks update-kubeconfig --name vesper-dev --region us-east-2
+          kubectl apply -f deploy/k8s/namespace.yaml
+          kubectl create configmap db-init -n errand --from-file=db/ --dry-run=client -o yaml | kubectl apply -f -
+          kubectl apply -f deploy/k8s/
+          for d in inventory-mcp places-mcp app; do
+            kubectl rollout status deployment/$d -n errand --timeout=180s
+          done

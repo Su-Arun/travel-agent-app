@@ -1,0 +1,54 @@
+# Development only: PostgreSQL and Valkey as pods.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata: {name: errand-gp3}
+provisioner: ebs.csi.aws.com
+parameters: {type: gp3, encrypted: "true"}
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Retain
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: postgres, namespace: errand}
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector: {matchLabels: {app: postgres}}
+  template:
+    metadata: {labels: {app: postgres}}
+    spec:
+      containers:
+        - name: postgres
+          image: pgvector/pgvector:pg17
+          ports: [{containerPort: 5432}]
+          env:
+            - {name: POSTGRES_DB, value: errand}
+            - {name: POSTGRES_USER, value: errand}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: errand-secrets, key: POSTGRES_PASSWORD}}
+            - name: INVENTORY_DB_PASSWORD
+              valueFrom: {secretKeyRef: {name: errand-secrets, key: INVENTORY_DB_PASSWORD}}
+          readinessProbe:
+            exec: {command: [pg_isready, -U, errand, -d, errand]}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+            - {name: init, mountPath: /docker-entrypoint-initdb.d}
+          resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 1Gi}}
+      volumes:
+        - name: init
+          configMap: {name: db-init}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        storageClassName: errand-gp3
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 10Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: postgres, namespace: errand}
+spec:
+  selector: {app: postgres}
+  ports: [{port: 5432}]
+# Valkey is added with the caching work in build stage 2.

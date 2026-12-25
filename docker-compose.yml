@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: errand
+      POSTGRES_USER: errand
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?set in .env}
+    volumes:
+      - ./db:/docker-entrypoint-initdb.d:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "errand", "-d", "errand"]
+      interval: 3s
+      retries: 20
+  inventory-mcp:
+    build: ./mcp/inventory
+    environment:
+      DATABASE_URL: postgresql://errand_ro:${INVENTORY_DB_PASSWORD}@postgres:5432/errand
+      MCP_ALLOWED_HOSTS: inventory-mcp:8000
+    depends_on:
+      postgres: {condition: service_healthy}
+  places-mcp:
+    build: ./mcp/places
+    environment:
+      GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY:-}
+      MCP_ALLOWED_HOSTS: places-mcp:8000
+  app:
+    build: .
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      SECRET_KEY: ${SECRET_KEY:?set in .env}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      INVENTORY_MCP_URL: http://inventory-mcp:8000/mcp
+      PLACES_MCP_URL: http://places-mcp:8000/mcp
+      COOKIE_SECURE: "false"
+    depends_on: [inventory-mcp, places-mcp]
+volumes:
+  pgdata:

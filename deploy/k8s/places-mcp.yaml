@@ -1,0 +1,35 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: places-mcp, namespace: errand}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: places-mcp}}
+  template:
+    metadata: {labels: {app: places-mcp}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 1000}
+      containers:
+        - name: places-mcp
+          image: IMAGE_PLACES
+          ports: [{containerPort: 8000}]
+          env:
+            - name: GOOGLE_PLACES_API_KEY
+              valueFrom: {secretKeyRef: {name: errand-secrets, key: GOOGLE_PLACES_API_KEY, optional: true}}
+            - {name: MCP_ALLOWED_HOSTS, value: "places-mcp:8000"}
+          readinessProbe:
+            tcpSocket: {port: 8000}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+          resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
+      volumes: [{name: tmp, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: places-mcp, namespace: errand}
+spec:
+  selector: {app: places-mcp}
+  ports: [{port: 8000}]

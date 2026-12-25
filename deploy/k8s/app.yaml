@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: app, namespace: errand}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: app}}
+  template:
+    metadata: {labels: {app: app}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 1000}
+      containers:
+        - name: app
+          image: IMAGE_APP
+          ports: [{containerPort: 8000}]
+          env:
+            - name: SECRET_KEY
+              valueFrom: {secretKeyRef: {name: errand-secrets, key: SECRET_KEY}}
+            - name: ANTHROPIC_API_KEY
+              valueFrom: {secretKeyRef: {name: errand-secrets, key: ANTHROPIC_API_KEY}}
+            - {name: INVENTORY_MCP_URL, value: "http://inventory-mcp:8000/mcp"}
+            - {name: PLACES_MCP_URL, value: "http://places-mcp:8000/mcp"}
+            - {name: COOKIE_SECURE, value: "false"}
+          readinessProbe:
+            httpGet: {path: /ready, port: 8000}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+          resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
+      volumes: [{name: tmp, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: app, namespace: errand}
+spec:
+  selector: {app: app}
+  ports: [{port: 8000}]
