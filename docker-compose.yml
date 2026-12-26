@@ -2,21 +2,21 @@ services:
   postgres:
     image: pgvector/pgvector:pg17
     environment:
-      POSTGRES_DB: errand
-      POSTGRES_USER: errand
+      POSTGRES_DB: travel_agent
+      POSTGRES_USER: travel_agent
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
       INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?set in .env}
     volumes:
       - ./db:/docker-entrypoint-initdb.d:ro
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "errand", "-d", "errand"]
+      test: ["CMD", "pg_isready", "-U", "travel_agent", "-d", "travel_agent"]
       interval: 3s
       retries: 20
   inventory-mcp:
     build: ./mcp/inventory
     environment:
-      DATABASE_URL: postgresql://errand_ro:${INVENTORY_DB_PASSWORD}@postgres:5432/errand
+      DATABASE_URL: postgresql://travel_agent_ro:${INVENTORY_DB_PASSWORD}@postgres:5432/travel_agent
       MCP_ALLOWED_HOSTS: inventory-mcp:8000
     depends_on:
       postgres: {condition: service_healthy}

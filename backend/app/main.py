@@ -17,7 +17,7 @@ from app.search import search_stays
 if len(config.SECRET_KEY) < 32:
     raise RuntimeError("Set SECRET_KEY to at least 32 random characters")
 
-app = FastAPI(title="Errand", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Travel Agent", docs_url=None, redoc_url=None, openapi_url=None)
 
 # shortcut: chats live in memory; move to PostgreSQL in build stage 3.
 chats: dict[tuple[str, UUID], list] = {}

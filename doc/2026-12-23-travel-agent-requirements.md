@@ -1,12 +1,12 @@
-# Errand travel agent: version 1 requirements and specification
+# Travel Agent: version 1 requirements and specification
 
-**Status:** partly out of date since 24 December 2026. [Design revision 2](2026-12-24-errand-design-r2.md) removes booking and adds MCP servers, and it wins where the two differ. These no longer apply: all `BOOK-` and `CAN-` requirements, ACC-7, UI-3, VIS-2, REL-4, and the booking and payment parts of the other requirements and of Part 2. MCP requirements are not yet written here.
+**Status:** partly out of date since 24 December 2026. [Design revision 2](2026-12-24-travel-agent-design-r2.md) removes booking and adds MCP servers, and it wins where the two differ. These no longer apply: all `BOOK-` and `CAN-` requirements, ACC-7, UI-3, VIS-2, REL-4, and the booking and payment parts of the other requirements and of Part 2. MCP requirements are not yet written here.
 **Scope:** hotel stays only
-**Based on:** [version 1 design](2026-12-22-errand-design.md), including the numbered choices in its section 16, which are still awaiting approval
+**Based on:** [version 1 design](2026-12-22-travel-agent-design.md), including the numbered choices in its section 16, which are still awaiting approval
 
 ## How to use this document
 
-- **Part 1** says what Errand must do. Each requirement has an ID and a check that shows it is met.
+- **Part 1** says what Travel Agent must do. Each requirement has an ID and a check that shows it is met.
 - **Part 2** gives the exact formats and rules developers build against.
 - **Part 3** lists what still needs a decision.
 
@@ -20,10 +20,10 @@ All requirements are needed for version 1 unless marked *Should*, which means th
 
 | Name | Meaning |
 |---|---|
-| Traveller | A signed-in person using Errand |
-| Visitor | Someone using Errand without signing in. Search and chat requirements apply to visitors too, unless stated. |
+| Traveller | A signed-in person using Travel Agent |
+| Visitor | Someone using Travel Agent without signing in. Search and chat requirements apply to visitors too, unless stated. |
 | Operator | A team member who loads inventory and documents, and responds to alerts |
-| Agent | The Claude-based assistant inside Errand |
+| Agent | The Claude-based assistant inside Travel Agent |
 | Hold | Rooms set aside for a traveller for a limited time before payment |
 
 ### Out of scope
@@ -38,7 +38,7 @@ Flights, cabs, laundry, calendar, late checkout, booking Google-listed hotels, r
 
 | ID | Requirement | Accepted when | Stage |
 |---|---|---|---|
-| ACC-1 | Travellers sign up, sign in and sign out through Amazon Cognito. | A new traveller can do all three; Errand's database contains no password. | 1 |
+| ACC-1 | Travellers sign up, sign in and sign out through Amazon Cognito. | A new traveller can do all three; Travel Agent's database contains no password. | 1 |
 | ACC-2 | Bookings, memory, settings and account routes need sign-in. | An automated test calls each of them without a session and gets 401. | 1 |
 | ACC-3 | A session ends after 12 hours, or at once on sign-out. [P] | An expired or signed-out session gets 401. | 1 |
 | ACC-4 | A traveller can set home city, currency and nightly budget, and all three are optional. | Saved values appear after signing in again. | 1 |
@@ -53,13 +53,13 @@ Flights, cabs, laundry, calendar, late checkout, booking Google-listed hotels, r
 |---|---|---|---|
 | VIS-1 | Visitors can search stays, view hotels and chat without signing in. | All three work in a new private browser window. | 4 |
 | VIS-2 | A visitor who selects Confirm is asked to sign in, then returns to the same hotel, room, dates and guests. | Nothing is held until they confirm after signing in. | 3 |
-| VIS-3 | A visitor can send 5 chat messages a day, with a limit of 20 a day for each network address. [P] | At the limit, Errand offers sign-in; clearing cookies does not avoid the address limit. | 4 |
+| VIS-3 | A visitor can send 5 chat messages a day, with a limit of 20 a day for each network address. [P] | At the limit, Travel Agent offers sign-in; clearing cookies does not avoid the address limit. | 4 |
 | VIS-4 | All visitors together can use $5 of AI a day, within the $20 overall limit. [P] | When it is used up, signed-in travellers can still chat. | 4 |
 | VIS-5 | When a visitor signs in, their chats move to their account. [P] | The chat continues, and the visitor cookie can no longer open it. | 4 |
 | VIS-6 | Visitors' chats are deleted 24 hours after the last message. [P] | Expired chats cannot be opened. | 4 |
 | VIS-7 | A visitor cannot open anyone else's chat. | Using another chat's ID returns 404. | 4 |
 | VIS-8 | Visitor searches are limited to 30 a minute for each network address. [P] | The next search gets 429 and a time to retry. | 2 |
-| VIS-9 | Errand makes at most 500 Google lookups a day across all users. [P] | After that, the Google group is left out and an alert is sent. | 5 |
+| VIS-9 | Travel Agent makes at most 500 Google lookups a day across all users. [P] | After that, the Google group is left out and an alert is sent. | 5 |
 | VIS-10 | The app stores network addresses only as keyed hashes, for up to 24 hours. [P] | None appears in the database, cache or app logs. | 4 |
 
 ## 2. Welcome screen and interface
@@ -88,12 +88,12 @@ Flights, cabs, laundry, calendar, late checkout, booking Google-listed hotels, r
 | SRCH-7 | If rooms exist only above budget, the cheapest three are shown and labelled, along with the alternatives in SRCH-8 to SRCH-10. | The label states the budget and the actual price. | 2 |
 | SRCH-8 | If nothing matches, our inventory is searched in cities within 150 km, or 300 km if fewer than three results are found. | Results are sorted by distance, then price; other countries are marked. | 2 |
 | SRCH-9 | If nothing matches, the same city and length of stay are searched up to 3 days earlier and later. | Dates before tomorrow are never offered. | 2 |
-| SRCH-10 | If nothing matches, up to five Google lodgings are shown as recommendations. | They carry Google Maps attribution, a "not bookable in Errand" label and no booking button. | 5 |
+| SRCH-10 | If nothing matches, up to five Google lodgings are shown as recommendations. | They carry Google Maps attribution, a "not bookable in Travel Agent" label and no booking button. | 5 |
 | SRCH-11 | Google is not used when our inventory has a match within budget. | A test confirms no Google lodging request is made. | 5 |
 | SRCH-12 | Groups appear in this order: above budget, nearby, other dates, Google. Each has at most five results. | The order holds whichever search finishes first. | 5 |
-| SRCH-13 | Errand waits no longer than 2 seconds for Google. | With Google delayed by 10 seconds, our own results still appear. | 5 |
+| SRCH-13 | Travel Agent waits no longer than 2 seconds for Google. | With Google delayed by 10 seconds, our own results still appear. | 5 |
 | SRCH-14 | For a city not in our data, Google supplies its location and we search our nearby cities. | The location is not saved. | 5 |
-| SRCH-15 | If every group is empty, Errand says so and offers to change dates, budget or city. | No made-up suggestion appears. | 2 |
+| SRCH-15 | If every group is empty, Travel Agent says so and offers to change dates, budget or city. | No made-up suggestion appears. | 2 |
 | SRCH-16 | Search gives the same results from buttons and from the agent. | The same input gives the same hotels and prices in both. | 4 |
 
 ## 4. Booking and payment
@@ -111,7 +111,7 @@ Flights, cabs, laundry, calendar, late checkout, booking Google-listed hotels, r
 | BOOK-9 | Only a verified Stripe notification confirms a booking. | A forged notice, or opening the return page directly, confirms nothing. | 3 |
 | BOOK-10 | A repeated payment notice is processed once. | Sending the same notice five times gives one confirmation. | 3 |
 | BOOK-11 | Expired holds return their rooms within 2 minutes. | Availability is restored exactly once. | 3 |
-| BOOK-12 | If payment arrives after a hold has expired, Errand takes the room again if it is free; otherwise it refunds in full. | Both outcomes are tested, and the traveller sees which one happened. | 3 |
+| BOOK-12 | If payment arrives after a hold has expired, Travel Agent takes the room again if it is free; otherwise it refunds in full. | Both outcomes are tested, and the traveller sees which one happened. | 3 |
 | BOOK-13 | A traveller can release an unpaid hold. [P] | Rooms return at once; if checkout is open, it is closed first. | 3 |
 | BOOK-14 | A confirmed booking has a short reference and appears in My bookings with its status. | Upcoming, past and cancelled bookings are distinguishable. | 3 |
 | BOOK-15 | Payment uses Stripe's test mode only, and the page says so. | The app refuses to start with a live Stripe key. [P] | 3 |
@@ -456,10 +456,10 @@ Work can start with the proposed defaults. The last column shows when a change b
 | 2 | How do cancellation terms work? | Full refund until a set number of hours before check-in, then a set percentage | 1 |
 | 3 | Do inventory prices include taxes and fees? | Yes | 1 |
 | 4 | Where do exchange rates come from? | A file loaded by an operator | 2 |
-| 5 | Should Errand email booking confirmations? | No, they appear in the app only | 3 |
+| 5 | Should Travel Agent email booking confirmations? | No, they appear in the app only | 3 |
 | 6 | Can travellers release a hold early? | Yes | 3 |
 | 7 | Are the visitor limits right? | 5 messages a day each, 20 per network address, and $5 a day for all visitors | 4 |
-| 8 | How long are booking and payment records kept after account deletion? | No default: this depends on tax and privacy law where Errand operates | Public launch |
+| 8 | How long are booking and payment records kept after account deletion? | No default: this depends on tax and privacy law where Travel Agent operates | Public launch |
 | 9 | Which countries and cities come first? | Sample data | Public launch |
 | 10 | Where will real inventory come from? | Sample data | Public launch |
 

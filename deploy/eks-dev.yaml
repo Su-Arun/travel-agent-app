@@ -5,7 +5,7 @@ metadata:
   name: vesper-dev
   region: us-east-2
   tags:
-    project: errand
+    project: travel-agent
     env: dev
     managed-by: eksctl
 

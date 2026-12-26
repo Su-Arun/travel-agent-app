@@ -1,11 +1,11 @@
-# Errand travel agent: version 1 design
+# Travel Agent: version 1 design
 
 **Status:** draft for approval, 22 December 2026; updated 23 December 2026 (React + Vite interface, use without signing in)
 **Scope:** hotel stays only
 
 ## 1. Summary
 
-Errand is a chat-based travel assistant. A traveller asks for a stay or a trip plan in plain language. Errand searches its own hotel inventory, books rooms after the traveller confirms, and suggests alternatives when nothing is available. Anyone can search and chat without an account; signing in is needed only to book, or to use saved bookings, settings and memory.
+Travel Agent is a chat-based travel assistant. A traveller asks for a stay or a trip plan in plain language. Travel Agent searches its own hotel inventory, books rooms after the traveller confirms, and suggests alternatives when nothing is available. Anyone can search and chat without an account; signing in is needed only to book, or to use saved bookings, settings and memory.
 
 It is one Python application containing one AI agent, with a React interface built by Vite. It runs on Amazon EKS, with Postgres for permanent data and Valkey (a Redis-compatible cache) for temporary data. Normal code controls every price, booking, cancellation and refund. The AI understands requests, explains options and proposes actions; it cannot carry them out.
 
@@ -71,7 +71,7 @@ After signing in, the visitor returns to the same hotel, room and dates, and con
 **First visit, after signing in**
 
 ```
-Welcome to Errand, Priya.
+Welcome to Travel Agent, Priya.
 Tell me where you'd like to go, or pick a suggestion below.
 
 Shall I remember your preferences for future trips?
@@ -95,7 +95,7 @@ JAIPUR, OTHER DATES
   Pink Courtyard Haveli    16-19 March    $58 a night    [View and book]
 
 MORE PLACES IN JAIPUR                                      Google Maps
-  Recommendations only. Not bookable in Errand.
+  Recommendations only. Not bookable in Travel Agent.
   Example Palace Hotel    4.4 stars                        [Open website]
 ```
 
@@ -109,7 +109,7 @@ Hotel names, distances and prices here are examples.
         AWS load balancer + web firewall
                     |
    +----------------v------------------- EKS ---+
-   |  Errand app (FastAPI), 2 to 6 copies       |
+   |  Travel Agent app (FastAPI), 2 to 6 copies       |
    |                                            |
    |  Built React files and API                 |
    |   |-- Search      |-- Agent                |
@@ -133,8 +133,8 @@ Hotel names, distances and prices here are examples.
 | Database | Amazon RDS for PostgreSQL 17 with `pgvector` and `pg_trgm` | One store for bookings, documents and spelling-tolerant city search |
 | Cache | Amazon ElastiCache for Valkey | Shared by all copies of the app |
 | Document search | Amazon Titan Text Embeddings V2, 1,024 dimensions | Uses the app's AWS identity, so there is no extra key |
-| Sign-in | Amazon Cognito | Errand never stores passwords |
-| Payments | Stripe hosted checkout, test mode | Card details never reach Errand |
+| Sign-in | Amazon Cognito | Travel Agent never stores passwords |
+| Payments | Stripe hosted checkout, test mode | Card details never reach Travel Agent |
 
 Inside the app, each part is a separate Python module with a clear interface. Search and bookings do not depend on the agent, so buttons keep working if Claude is unavailable, and either module can become its own service later.
 
@@ -190,7 +190,7 @@ held --> payment_pending --> confirmed --> cancelled
 2. They select **Confirm**. In one database transaction, code locks the rows for each night in date order, checks rooms and price again, takes one room from each night, and creates a 10-minute hold.
 3. If the price has changed, nothing is held. The new price is shown for the traveller to confirm.
 4. They select **Pay**. The hold is extended to 35 minutes and Stripe's page opens with a 30-minute limit.
-5. Stripe notifies Errand. Code verifies the signature and marks the booking confirmed. The browser returning to the site is never treated as proof of payment.
+5. Stripe notifies Travel Agent. Code verifies the signature and marks the booking confirmed. The browser returning to the site is never treated as proof of payment.
 6. A job runs every minute to expire old holds and return the rooms.
 
 ### Rules
@@ -243,7 +243,7 @@ The order "our documents, then the web" is an instruction to Claude, so it is le
 
 Opus 5.6 rejects conversations whose earlier content has been edited. Fixed instructions and the tool list therefore stay the same throughout a chat, and history is only added to. The date, home city, currency, budget and saved preferences go into the first message, not the fixed instructions. This also lets Claude's prompt cache work well. If a visitor signs in during a chat, their settings are added as a new message.
 
-Chats are limited to 40 traveller messages. After that, Errand offers a new chat.
+Chats are limited to 40 traveller messages. After that, Travel Agent offers a new chat.
 
 ### Model settings
 
@@ -266,7 +266,7 @@ Embeddings are created by Amazon Titan Text Embeddings V2 (1,024 dimensions) thr
 ### Memory
 
 - Memory is **off** until the traveller turns it on.
-- When on, Errand saves short preferences such as "vegetarian meals", either typed in the panel or stated in chat. It shows a note each time it saves one.
+- When on, Travel Agent saves short preferences such as "vegetarian meals", either typed in the panel or stated in chat. It shows a note each time it saves one.
 - It never saves card details, passwords, identity documents or health details. Code blocks recognisable card and passport numbers, and Claude is instructed not to save the rest.
 - A limit of 50 entries, each up to 120 characters.
 - Travellers can view and delete entries. Turning memory off stops its use and asks whether to delete what is saved.
@@ -422,7 +422,7 @@ Containers run without administrator rights and with a read-only file system. Pr
 | Database | Container | Small RDS instance | RDS with a standby copy |
 | Data | Sample | Sample | Real inventory when available |
 
-The AWS region is `us-east-2`, matching the current cluster file. The older script `unwanted/eks-up.ps1` defaults to `us-east-1` and should not be used for Errand. The existing cluster file remains the starting point, and Terraform creates the database, cache, sign-in, image store and permissions.
+The AWS region is `us-east-2`, matching the current cluster file. The older script `unwanted/eks-up.ps1` defaults to `us-east-1` and should not be used for Travel Agent. The existing cluster file remains the starting point, and Terraform creates the database, cache, sign-in, image store and permissions.
 
 ### GitHub process
 
@@ -466,7 +466,7 @@ A simple version of the GitHub checks starts in stage 1.
 
 ## 16. Decisions for approval
 
-**Decided on 23 December 2026:** people can use Errand without signing in, and the interface uses React + Vite, with Next.js added later if needed.
+**Decided on 23 December 2026:** people can use Travel Agent without signing in, and the interface uses React + Vite, with Next.js added later if needed.
 
 These choices were made while writing the design and have not been discussed before:
 

@@ -32,7 +32,7 @@ jobs:
         run: |
           for pair in app:. inventory:mcp/inventory places:mcp/places; do
             name=${pair%%:*}
-            image="$REGISTRY/errand-$name:$GITHUB_SHA"
+            image="$REGISTRY/travel-agent-$name:$GITHUB_SHA"
             docker build -t "$image" "${pair#*:}"
             docker push "$image"
             sed -i "s#IMAGE_${name^^}\$#$image#" deploy/k8s/*.yaml
@@ -41,8 +41,8 @@ jobs:
         run: |
           aws eks update-kubeconfig --name vesper-dev --region us-east-2
           kubectl apply -f deploy/k8s/namespace.yaml
-          kubectl create configmap db-init -n errand --from-file=db/ --dry-run=client -o yaml | kubectl apply -f -
+          kubectl create configmap db-init -n travel-agent --from-file=db/ --dry-run=client -o yaml | kubectl apply -f -
           kubectl apply -f deploy/k8s/
           for d in inventory-mcp places-mcp app; do
-            kubectl rollout status deployment/$d -n errand --timeout=180s
+            kubectl rollout status deployment/$d -n travel-agent --timeout=180s
           done

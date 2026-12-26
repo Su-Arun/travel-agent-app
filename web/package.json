@@ -1,5 +1,5 @@
 {
-  "name": "errand-web",
+  "name": "travel-agent-web",
   "private": true,
   "type": "module",
   "scripts": { "dev": "vite", "build": "tsc --noEmit && vite build" },

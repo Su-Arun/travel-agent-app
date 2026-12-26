@@ -3,7 +3,7 @@ import { defaultUnit, search, sendMessage, type SearchResult, type Unit } from "
 import Results from "./Results";
 
 const chatId = crypto.randomUUID();
-type Turn = { from: "You" | "Errand"; text: string; cards: SearchResult[] };
+type Turn = { from: "You" | "Travel Agent"; text: string; cards: SearchResult[] };
 
 export default function App() {
   const [result, setResult] = useState<SearchResult>();
@@ -28,8 +28,8 @@ export default function App() {
 
   return (
     <main>
-      <h1>Errand</h1>
-      <p>Hotel search and recommendations. Errand does not take bookings.</p>
+      <h1>Travel Agent</h1>
+      <p>Hotel search and recommendations. Travel Agent does not take bookings.</p>
       <label>Distances
         <select value={unit} onChange={(e) => {
           localStorage.setItem("unit", e.target.value);
@@ -63,7 +63,7 @@ export default function App() {
       {result?.city_choices.map((c) => <p key={c.city_id}>Did you mean {c.name}, {c.region}, {c.country}?</p>)}
       {result && <Results data={result} unit={unit} />}
 
-      <h2>Ask Errand</h2>
+      <h2>Ask Travel Agent</h2>
       <div aria-live="polite">
         {turns.map((t, i) => (
           <div key={i}>
@@ -76,7 +76,7 @@ export default function App() {
         const form = e.currentTarget;
         run(e, async ({ message }) => {
           const reply = await sendMessage(chatId, message, unit);
-          setTurns((t) => [...t, { from: "You", text: message, cards: [] }, { from: "Errand", ...reply }]);
+          setTurns((t) => [...t, { from: "You", text: message, cards: [] }, { from: "Travel Agent", ...reply }]);
           form.reset();
         });
       }}>
