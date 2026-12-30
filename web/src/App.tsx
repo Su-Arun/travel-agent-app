@@ -14,7 +14,8 @@ export default function App() {
 
   async function run(event: FormEvent<HTMLFormElement>, action: (data: Record<string, string>) => Promise<void>) {
     event.preventDefault();
-    const data = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
+    const data: Record<string, string> = {};
+    new FormData(event.currentTarget).forEach((value, key) => { data[key] = String(value); });
     setBusy(true);
     setError("");
     try {
