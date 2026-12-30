@@ -21,6 +21,10 @@ spec:
             - {name: INVENTORY_MCP_URL, value: "http://inventory-mcp:8000/mcp"}
             - {name: PLACES_MCP_URL, value: "http://places-mcp:8000/mcp"}
             - {name: COOKIE_SECURE, value: "false"}
+            - {name: COGNITO_REGION, value: "us-east-2"}
+            - {name: COGNITO_USER_POOL_ID, value: "us-east-2_0aE6dxulP"}
+            - {name: COGNITO_CLIENT_ID, value: "2ivd3u0sfq5rg3ti8qvgn4vt2c"}
+            - {name: COGNITO_DOMAIN, value: "us-east20ae6dxulp.auth.us-east-2.amazoncognito.com"}
           readinessProbe:
             httpGet: {path: /ready, port: 8000}
           securityContext:

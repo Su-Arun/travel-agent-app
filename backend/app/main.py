@@ -47,9 +47,18 @@ def visitor_id(request: Request, response: Response) -> str:
 
 
 @app.get("/health")
-@app.get("/ready")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/ready")
+async def ready():
+    # Ready only when inventory-mcp answers (and so PostgreSQL behind it); otherwise stop the rollout (rule 34).
+    try:
+        await mcp_clients.inventory("find_city", {"query": "", "city_id": "ready-check"})
+    except Exception:
+        raise HTTPException(503, "not ready") from None
+    return {"status": "ready"}
 
 
 @app.get("/api/stays/search")

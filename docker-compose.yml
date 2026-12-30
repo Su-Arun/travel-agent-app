@@ -34,6 +34,10 @@ services:
       INVENTORY_MCP_URL: http://inventory-mcp:8000/mcp
       PLACES_MCP_URL: http://places-mcp:8000/mcp
       COOKIE_SECURE: "false"
+      COGNITO_REGION: ${COGNITO_REGION:-}
+      COGNITO_USER_POOL_ID: ${COGNITO_USER_POOL_ID:-}
+      COGNITO_CLIENT_ID: ${COGNITO_CLIENT_ID:-}
+      COGNITO_DOMAIN: ${COGNITO_DOMAIN:-}
     depends_on: [inventory-mcp, places-mcp]
 volumes:
   pgdata:
