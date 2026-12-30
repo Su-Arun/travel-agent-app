@@ -10,6 +10,12 @@
 
 **Input**: Build the foundation: the repository, local containers, the database schema with sample inventory, sign-in, and the welcome and search screens.
 
+## Clarifications
+
+### Session 2026-12-28
+
+- Q: Should Stage 1 use Amazon Cognito for sign-in, as the design proposes, or leave sign-in as a placeholder until a later stage? → A: Use Amazon Cognito for sign-in
+
 ## Scope
 
 In scope: repository layout, local containers, database schema and sample inventory, the welcome and search screens, and sign-in.
@@ -73,8 +79,6 @@ A traveller can sign in to reach saved preferences and chats. Visitors can use t
 1. **Given** a visitor, **When** they choose sign in and complete it, **Then** they return to the app signed in, and no password is stored by Travel Agent.
 2. **Given** a signed-in traveller, **When** they sign out, **Then** the session ends and the search still works.
 
-> [NEEDS CLARIFICATION] Sign-in provider: the design proposes Amazon Cognito but it is still open (design section 17, item 1). The approach must be chosen before this story is planned.
-
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
@@ -87,6 +91,7 @@ A traveller can sign in to reach saved preferences and chats. Visitors can use t
 - **FR-006**: The database MUST be created from the schema in `db/` and sample data in `db/`, and the read-only role MUST be created by the role script.
 - **FR-007**: The repository MUST include local container definitions that start the database, both MCP servers and the API.
 - **FR-008**: Sign-in MUST NOT store passwords in Travel Agent.
+- **FR-009**: Sign-in MUST use Amazon Cognito as the identity provider.
 
 ### Key Entities
 
@@ -102,7 +107,7 @@ A traveller can sign in to reach saved preferences and chats. Visitors can use t
 
 ## Success Criteria *(mandatory)*
 
-- **SC-001**: All acceptance scenarios in User Stories 1 to 4 pass, with User Story 4 completed once its clarification is answered.
+- **SC-001**: All acceptance scenarios in User Stories 1 to 4 pass, with User Story 4 completed.
 - **SC-002**: A clean checkout starts with `docker compose up --build`, and the sample search returns the expected results.
 - **SC-003**: The search rules tests and the schema check pass in CI.
 - **SC-004**: No write tool exists in either MCP server.

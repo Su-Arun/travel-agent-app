@@ -2,8 +2,9 @@
 import asyncio
 from datetime import date, timedelta
 
+from app.units import NEARBY_RADIUS_M
+
 LIMIT = 5
-NEARBY_RADIUS_M = 8047  # 5 miles, about 8 km
 
 
 def validate(check_in: date, check_out: date, guests: int, bedrooms: int, today: date) -> None:

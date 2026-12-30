@@ -13,12 +13,12 @@ export type SearchResult = {
 
 export type Unit = "mi" | "km";
 
-// Miles for the few places that use them on roads, kilometres elsewhere; the traveller can switch.
+// Miles for US and UK browser locales, kilometres elsewhere (spec FR-005); the traveller can switch.
 export function defaultUnit(): Unit {
   const saved = localStorage.getItem("unit");
   if (saved === "mi" || saved === "km") return saved;
   const region = new Intl.Locale(navigator.language).maximize().region ?? "";
-  return ["US", "GB", "LR", "MM"].includes(region) ? "mi" : "km";
+  return ["US", "GB"].includes(region) ? "mi" : "km";
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
