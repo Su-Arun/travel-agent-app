@@ -1,6 +1,6 @@
 # Travel Agent: version 1 design, revision 2
 
-**Status:** draft for approval, 24 December 2026
+**Status:** approved, 31 December 2026
 **Scope:** hotel search and recommendations only. Travel Agent does not book, hold, take payment or cancel.
 **Replaces:** the 22 December design where the two conflict. Its ideas that are unchanged are repeated here so this document stands on its own.
 
@@ -10,6 +10,8 @@
 - **MCP for external integrations.** Hotel inventory search and place recommendations run as MCP servers. The Travel Agent API calls them; Claude never calls them directly.
 - **Repository and delivery framework** added (section 14), covering FastAPI, React + Vite, the MCP servers, EKS and GitHub Actions.
 - **Inventory and nearby search (25 December).** Availability is yes or no per unit type per night, with a price per night, and a stay can be any number of nights. Travellers choose bedrooms and single unit or lock-off. Nearby means hotels within 5 miles, shown in miles or kilometres. This replaces the 150/300 km nearby-city rule.
+- **Trip details from chat (section 7).** A traveller can describe a trip in plain words. Required details, default guests and bedrooms, vague dates such as "spring break", and budget wording now have written rules (BR-01 to BR-08). Vague dates are turned into exact dates by code, from a fixed table.
+- **Islands (sections 6 and 10).** Searches accept any bedroom count, and islands such as Maui, Honolulu and Kauai are stored as places in `cities`.
 
 ## 1. Summary
 
@@ -43,13 +45,15 @@ Travel Agent has one Python application with one AI agent. Hotel inventory and p
 - One person sees another's chats, memory or account details.
 - A tool call changes data, or an outside service's instructions are obeyed.
 
+No tool changes data, except saving a preference when a signed-in traveller has memory on.
+
 ## 3. Approaches considered
 
 ### Application structure
 
 | Approach | Trade-off | Decision |
 |---|---|---|
-| A. One agent in one app | Simplest; fewest AI calls | **Chosen**, with MCP servers as separate processes for data access |
+| A. One agent in one app | Simplest; fewest AI calls | **Chosen**, with its steps run as a LangGraph graph (section 8) and MCP servers as separate processes for data access |
 | B. Several agents in one app | More AI calls; harder to test | Revisit if one agent gets too many tools |
 | C. Every part as its own service | Far more to run and secure | Not needed yet |
 | D. Agent hosted by Anthropic | Less code; beta service, session charges | Not needed for short chats |
@@ -92,7 +96,7 @@ Nothing is available in Jaipur for 12-15 March.
 Availability is as of the last update on 23 Dec, 06:00.
 
 NEARBY, WITHIN 5 MILES
-  Lakeside House, Ajmer    3.1 mi    $62 a night    [View hotel]
+  Lakeside House, Jaipur    3.1 mi    $62 a night    [View hotel]
 
 JAIPUR, OTHER DATES
   Pink Courtyard Haveli    16-19 March    $58 a night    [View hotel]
@@ -117,7 +121,7 @@ MORE PLACES IN JAIPUR                                  Google Maps
   |   - serves the React files at /app                   |
   |   - sign-in check, visitor limits, input checks      |
   |   - search rules, chat, memory, knowledge            |
-  |   - AI agent (Claude)                                |
+  |   - AI agent (LangGraph graph, Claude)               |
   |        |                         |                   |
   |        | MCP                     | MCP               |
   |        v                         v                   |
@@ -140,6 +144,7 @@ MORE PLACES IN JAIPUR                                  Google Maps
 | Travel Agent API | Python 3.12, FastAPI | Many waiting connections; suits streaming chat |
 | Interface | React and TypeScript, built by Vite | Prototype look kept; no second server |
 | AI | Claude Opus 5.6, official Python SDK | Strong at choosing tools; section 8 covers cost testing |
+| Workflow | LangGraph (Python) | Steps and routing are set in code and can be tested one at a time |
 | Data access | MCP servers (Python MCP SDK, streamable HTTP) | Standard interface; read-only; testable alone |
 | Database | PostgreSQL 17 with `pgvector` and `pg_trgm` | One store for inventory, memory, documents and city-name matching |
 | Cache | Valkey | Shared by all app copies |
@@ -156,12 +161,14 @@ MORE PLACES IN JAIPUR                                  Google Maps
 | `inventory-mcp` | `find_city(query, city_id)`, `get_room_options(city_id, check_in, check_out, guests, bedrooms, lockoff)`, `get_nearby_room_options(…, radius_m)`, `get_hotel(hotel_id)` | PostgreSQL, using a read-only database role |
 | `places-mcp` | `search_places(city_name, latitude, longitude, limit)` | Google Places API, using our API key |
 
+The `bedrooms` argument of `get_room_options` and `get_nearby_room_options` also accepts `"any"`, which matches units of every size.
+
 Neither server has a tool that writes data. The inventory server cannot change the database, even if asked.
 
 ### How the app uses them
 
 - The Travel Agent API is the only MCP client. It connects to both servers at start-up and checks each one with a health call.
-- Claude is given a fixed list of tools defined in the Travel Agent API (section 8). When Claude calls one, the Travel Agent API runs the search rules and calls the MCP servers it needs.
+- Claude is given a fixed list of tools defined in the Travel Agent API (section 8). When Claude calls one, the Travel Agent API runs it. Search is not one of these tools: the search node runs the section 7 rules in code.
 - The traveller's identity is never sent to an MCP server. Searches are the same for everyone; preferences are applied by the Travel Agent API.
 - Each MCP call has a timeout: 2 seconds for `places-mcp`, 1 second for `inventory-mcp`.
 
@@ -177,7 +184,30 @@ Neither server has a tool that writes data. The inventory server cannot change t
 
 The search rules run in the Travel Agent API, not in the AI or the MCP servers, so the order is always the same.
 
-**Input:** city, check-in, check-out, guests, bedrooms (0 for a studio), optionally single unit or lock-off, and optionally a maximum price per night. Check-in must be from tomorrow and within 365 days. A stay can be any number of nights (the code caps it at 365).
+**Input:** city, check-in, check-out, guests, bedrooms (0 for a studio), optionally single unit or lock-off, and optionally a maximum price per night. Check-in must be from tomorrow and within 365 days. In chat, place, check-in and check-out are required; guests, bedrooms and budget are optional (BR-01). A stay can be any number of nights (the code caps it at 365).
+
+**Trip details from chat.** These rules apply when a traveller describes a trip in chat. The code applies them before any search runs.
+
+- **BR-01** Place, check-in and check-out are required. Guests, bedrooms and budget are optional.
+- **BR-02** Ask for all missing required details in one message. Never ask again for something already given.
+- **BR-03** If guests are not given, use 1 and say so. If bedrooms are not given, search all sizes.
+- **BR-04** Turn vague dates into exact dates using the table below. Label them as assumed and let the traveller change them.
+- **BR-05** Check-in is from tomorrow and within 365 days. Check-out is after check-in.
+- **BR-06** If the traveller asks for cheap, sort by price, lowest first. Otherwise use the ranking in step 3.
+- **BR-07** If a budget is given without saying per night or total, ask. Divide a total by the number of nights.
+- **BR-08** If several places are named, search the first and offer the others. If a region such as Hawaii is named, ask which place, and list the ones we have.
+
+**Vague dates** (use the next one that meets BR-05):
+
+| Term | Exact dates |
+|---|---|
+| "spring break" | Fourth Monday in March, 7 nights |
+| "this weekend" | The coming Friday, 2 nights. If today is Friday, Saturday or Sunday, ask for dates |
+| "next week" | Next Monday, 7 nights |
+| "Christmas" | 23 December, 4 nights |
+| a month, such as "in April" | First Monday of that month, 7 nights |
+
+A length given by the traveller replaces the length in the table. If the term is not listed, or the dates fall outside BR-05, ask. Example: on 31 December 2026, "spring break" is 22 to 29 March 2027.
 
 1. **Identify the city.** Match names and aliases, allowing for spelling mistakes. If two cities fit, ask which one.
 2. **Search our inventory** using `get_room_options`: units of the requested type that are available on **every** night of the stay, with enough capacity and an average nightly price within budget.
@@ -199,26 +229,43 @@ The search rules run in the Travel Agent API, not in the AI or the MCP servers, 
 
 ## 8. The agent
 
+### Graph
+
+The agent is one agent, run as a LangGraph graph. Each step of a message is a node:
+
+| Node | Does | Calls |
+|---|---|---|
+| `extract` | Claude reads the message and returns: intent (hotel search or question), places in the order given, date words exactly as written, nights, guests, bedrooms, lock-off, budget and its type (per night or total), and whether the traveller asked for cheap. It never works out dates. This call is separate and is not added to the message history | Claude only |
+| `validate` | Code applies BR-01 to BR-08 and the vague-date table, turns vague dates into exact dates, and flags impossible dates. Runs only for hotel searches | Nothing outside the graph |
+| `ask_missing` | Asks for all missing required details in one message (BR-02), and also asks when BR-04, BR-05, BR-07 or BR-08 needs an answer, or when the city search finds two matches. No search runs | Nothing outside the graph |
+| `search` | Code runs the section 7 search rules | `inventory-mcp` and `places-mcp`, through the Travel Agent API |
+| `respond` | Calls Claude and Claude's tools. Claude writes the reply from the results, and code draws the cards | Claude and its tools |
+
+Rules for the graph:
+
+- **Graph nodes call the MCP servers. Claude never does.**
+- **Trip details are loaded from the chat at the start of each message and saved to it at the end.** There is no LangGraph checkpointer in version 1. They are deleted with the chat.
+- **The message history sent to Claude is still only added to.** Opus 5.6 rejects edited history, as section 8 "Conversation handling" explains.
+
 ### Tools
 
 | Tool | What it does | Changes data? |
 |---|---|---|
-| `search_stays` | Runs section 7 and returns result cards | No |
 | `search_knowledge` | Searches our documents | No |
 | `web_search` | Claude's built-in web search, up to 3 uses per message | No |
 | `show_trip_plan` | Shows a day-by-day plan card; costs are labelled as estimates | No |
 | `remember` | Saves one preference, if memory is on and the traveller is signed in | Memory only |
 
-There is no tool for booking, payment, cancellation or viewing bookings. Travel Agent has no booking features to call.
+There is no tool for booking, payment, cancellation or viewing bookings. Travel Agent has no booking features to call. These tools run only inside the respond node.
 
 ### One message, start to finish
 
 1. Identify the traveller or visitor, then check usage limits and message length (2,000 characters at most).
 2. Check the message for masked card and passport numbers, and screen it for injection (section 12).
 3. Show a progress line at once, such as "Checking hotels nearby...".
-4. Claude replies or asks for tools. Tools that don't depend on each other run together.
+4. The graph runs. extract: Claude reads the message and decides what the traveller wants: a hotel search or a question. A question goes straight to respond. A hotel search goes on to validate. validate: code checks the trip details. If required details are missing, or another ask_missing case applies, ask_missing asks and the turn ends. If the traveller wants hotels, search runs in code. For any other question, search is skipped. respond: Claude writes the reply and may use its tools. Tools that don't depend on each other run together.
 5. Text streams to the screen. Code draws the cards from the results.
-6. Stop after 8 rounds of tools or 60 seconds, and offer what was found so far.
+6. Stop the respond node after 8 rounds of tools or 60 seconds, and offer what was found so far.
 7. Save the conversation, token use and cost.
 
 ### Rules for the AI
@@ -273,11 +320,11 @@ Chat history is kept for 30 days for signed-in travellers, and 24 hours for visi
 | Table | Key contents |
 |---|---|
 | `users` | Cognito ID, name, home city, currency, distance unit, memory on or off |
-| `cities` | Name, aliases, country, region, coordinates, time zone |
+| `cities` | Name, aliases, country, region, coordinates, time zone. Islands such as Maui, Honolulu and Kauai are stored here as searchable places |
 | `hotels` | City, name, coordinates, description, amenities, website |
 | `room_types` | Hotel, name, bedrooms, single unit or lock-off, guest capacity, currency |
 | `room_nights` | Room type, date, available or not, price per night, last updated |
-| `chats`, `messages` | Owner (a traveller or visitor ID), conversation in the exact form sent to Claude, cards shown |
+| `chats`, `messages` | Owner (a traveller or visitor ID), conversation in the exact form sent to Claude, cards shown, trip details (JSON) |
 | `memories` | Traveller, text, date saved |
 | `documents`, `passages` | Knowledge text, source and embedding |
 | `usage` | Tokens and cost by traveller or visitor, and day |
@@ -291,7 +338,7 @@ Removed from revision 1: `bookings`, `payments`, `payment_events`, and hold fiel
 
 ### Loading inventory
 
-A command imports hotels, room types and nightly availability from CSV files. It checks the whole file first, applies it in one transaction, and clears affected cache entries. Version 1 includes sample data for at least 30 cities, with hotels close enough to test the 5-mile search.
+A command imports hotels, room types and nightly availability from CSV files. It checks the whole file first, applies it in one transaction, and clears affected cache entries. Version 1 includes sample data for at least 30 cities, with hotels close enough to test the 5-mile search. The sample data includes Maui, Honolulu and Kauai as places in `cities`.
 
 ### Cache
 
@@ -337,22 +384,22 @@ Measured with 200 travellers and visitors active and 20 chats replying at once. 
 | Search with nearby hotels and dates, without Google | Under 500 ms |
 | Search including Google | Under 2.5 seconds |
 | Progress line in chat | Under 300 ms |
-| First useful AI text | Under 5 seconds |
+| First useful AI text (from the respond node) | Under 5 seconds |
 
-The MCP call adds a network hop inside the cluster, which is included in these figures.
+The MCP call adds a network hop inside the cluster, which is included in these figures. The extract node's Claude call comes before the respond node and is measured separately. Section 17 lists the speed check for two Claude calls.
 
 ### Security
 
 | Risk | Protection |
 |---|---|
-| AI acts without permission | No tool changes data; the AI can't book, pay or cancel because no such feature exists |
+| AI acts without permission | No tool changes data, except saving a preference when a signed-in traveller has memory on. The AI can't book, pay or cancel because no such feature exists |
 | Instructions hidden in web, document or place text | Outside text is marked as data; tools are few and limited; tests include attacks |
 | Invented prices or availability | Cards come from results; availability carries its date |
 | Access to another person's data | Identity from the sign-in session, or a random visitor ID in a signed cookie; PostgreSQL row-level security as a second check |
 | Misuse of MCP servers | ClusterIP only; network policy; read-only database role; fixed tool list; no write tools |
 | Script attacks in the browser | All text is escaped; a strict content security policy applies |
 | Forged requests | Secure, HTTP-only, same-site cookies and request tokens |
-| Heavy use or high AI cost | 10 messages a minute and $0.50 of AI use a day per traveller; visitors 5 messages a day each and 20 per network address; $5 a day for all visitors; $20 a day overall |
+| Heavy use or high AI cost | 10 messages a minute and $0.50 of AI use a day per traveller; visitors 10 messages a day each and 20 per network address; $5 a day for all visitors; $20 a day overall |
 | Leaked secrets | AWS Secrets Manager, read through EKS Pod Identity; no secrets in GitHub or images |
 | Deployment takeover | GitHub Actions uses short-lived AWS access, limited to this repository and branch |
 | Vulnerable packages | Versions pinned; packages and images scanned on each change |
@@ -375,7 +422,7 @@ Each check is a FastAPI dependency. The scaffold shows the structure.
 
 | Failure | What the traveller experiences |
 |---|---|
-| Claude is unavailable | "Chat is unavailable right now"; search still works |
+| Claude is unavailable | "Chat is unavailable right now"; the search form still works. Chat search needs Claude to read the message |
 | `inventory-mcp` is unavailable | Search says results are temporarily unavailable; chat still works |
 | `places-mcp` or Google is unavailable | Our own results, without the Google group |
 | Embedding service is unavailable | Document search uses keywords only |
@@ -391,6 +438,8 @@ Each check is a FastAPI dependency. The scaffold shows the structure.
 - **Input checks:** planted card numbers and injection text never reach Claude's request or the logs.
 - **AI quality:** at least 60 sample requests, including spelling mistakes, no availability, unclear dates and hidden instructions. Run before each change to the model or instructions.
 - **Browser:** search and chat without signing in, memory on and off, at phone and desktop sizes.
+- **Graph nodes:** each node (extract, validate, ask_missing, search, respond) tested alone with fixed inputs.
+- **Vague dates:** every row of the vague-date table tested with a fixed "today", including the 31 December 2026 example.
 - **Load:** the targets in section 12.
 - **Accessibility:** keyboard use, screen-reader labels and contrast, to WCAG 2.2 AA.
 
@@ -417,7 +466,7 @@ travel-agent-app/
       guard.py             input checks before Claude
       search.py            section 7 search rules
       mcp_clients.py       connects to the MCP servers
-      agent.py             Claude tool loop
+      agent.py             LangGraph graph: extract, validate, ask_missing, search, respond (section 8)
       routes/              HTTP routes
     tests/
   mcp/
@@ -427,7 +476,7 @@ travel-agent-app/
     src/
     vite.config.ts
   deploy/k8s/              Kubernetes manifests
-  db/schema.sql            tables and extensions
+  db/01-schema.sql        tables and extensions
   .github/workflows/       CI and deployment
   Dockerfile               builds the React app, then the Python image
   docker-compose.yml       local run: PostgreSQL, Valkey, both MCP servers, the API
@@ -471,11 +520,10 @@ Typical AI use is about $0.03–0.04 per message (estimate). Google Places and w
 
 Each stage ends with something that works.
 
-1. **Foundation:** repository, Docker Compose, database schema, sample inventory, sign-in, and the React screens for the welcome and search
+1. **Foundation and trip chat:** repository, Docker Compose, database schema, sample inventory, sign-in, the React screens for the welcome, search and chat, the agent (a LangGraph graph with Claude), streamed chat, Claude tools, input checks, limits and the AI tests
 2. **Search:** `inventory-mcp`, search rules, nearby hotels, other dates, caching, all without AI
-3. **Agent and chat:** streamed chat, Claude tools, input checks, limits and the AI tests
-4. **Recommendations, knowledge and memory:** `places-mcp`, documents with pgvector, preferences
-5. **EKS and GitHub Actions:** deployment, network policies, monitoring, load and security tests
+3. **Recommendations, knowledge and memory:** `places-mcp`, documents with pgvector, preferences
+4. **EKS and GitHub Actions:** deployment, network policies, monitoring, load and security tests
 
 A simple version of the GitHub checks starts in stage 1.
 
@@ -485,13 +533,14 @@ A simple version of the GitHub checks starts in stage 1.
 - **MCP servers for hotel search and place recommendations,** called only by the Travel Agent API.
 - **Interface in React + Vite,** with Next.js to be added later if needed.
 - **Visitors can search and chat without signing in.**
+- **One agent, run as a LangGraph graph** with the steps extract, validate, ask_missing, search and respond (sections 3 and 8). Graph nodes call the MCP servers; Claude never does. Trip details are saved in the chats table. They are loaded into the graph at the start of each message and saved at the end. Version 1 does not use a LangGraph checkpointer. The message history sent to Claude is still only added to. Decided by the product owner on 31 December 2026.
 
 ## 17. Still to be decided
 
-1. **Sign-in:** is Cognito still needed? Its only uses now are memory and saved chats. Proposed: keep it, so memory works.
+1. **Sign-in:** Decided: Amazon Cognito is used. The approved Stage 1 spec requires it (FR-009), as decided by the product owner on 28 December 2026. Its uses are sign-in, memory and saved chats.
 2. **Hosting for production:** RDS and ElastiCache, or pods. Proposed: managed services for production; pods for development.
 3. **Inventory update frequency** for production availability. Proposed: at least daily.
-4. **Visitor limits:** 5 chat messages a day each, 20 per network address, $5 a day for all visitors.
+4. **Visitor limits:** 10 chat messages a day each, 20 per network address, $5 a day for all visitors.
 5. **Countries and cities first,** and **where real inventory comes from.** Sample data until decided.
 
 ### To verify during the build
@@ -499,3 +548,5 @@ A simple version of the GitHub checks starts in stage 1.
 - The MCP Python SDK version and its streamable HTTP interface
 - Google's service terms for the planned display, before public launch
 - Quality and cost of Opus 5.6 compared with Sonnet 5.6
+- The LangGraph version to use
+- The speed and cost of a chat message that uses two Claude calls (extract and respond)
